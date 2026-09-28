@@ -2,6 +2,33 @@
 
 Tracks what's actually built against PLAN.md. Newest first.
 
+## 2026-09-27 — Day model (PLAN.md section D)
+
+Done:
+- `migrations/005_daily.sql` — `core.session`, `analytics.daily`, `analytics.flags`. Applied.
+  `analytics.daily` is verbatim from PLAN.md. `core.session` is the WHOOP-only half: no
+  `core.activity`/`core.workout_match` until section B, so the Garmin arm arrives later as a
+  `UNION ALL` plus the `NOT EXISTS` dedupe — column list is already its shape.
+- `tests/test_daily.py` — exposures, lag columns, baseline warm-up, spine completeness. Passes.
+  Its journal fixture sits on a real date (2026-09-20) inside the WHOOP range on purpose: a
+  1999 date would stretch `generate_series` by ~9k rows, since the spine starts at
+  `min(core.whoop_day.day)`.
+
+340 rows, 2025-10-23 → 2026-09-27, no gaps. 471 sessions (475 WHOOP workouts minus unscored
+and sub-10-minute). `recovery_next` equals the next row's `recovery_pct` for every day — checked
+as a join, not by eye. `hrv_z` is NULL for the first 17 days (14 needed in a 28-day window, and
+the early data has gaps) and populated for 321 days after. `analytics.flags` fires 159 times:
+82 `hrv_low_7d`, 43 `hrv_down_rhr_up`, 18 `rhr_very_high`, 16 `hrv_very_low`.
+
+183 ms for a full scan of the view — slower than the plan's ~45 ms guess at ~120 days, still
+far from needing a materialized view. Revisit if a dashboard tab feels slow.
+
+`metabase_ro` reads all three without extra grants; migration 004's default privileges covered
+them. Section F's four dashboard tabs are now unblocked.
+
+Deferred: `load_srpe` is NULL everywhere — RPE prompts need section B's sessions. `nap_min`
+comes from WHOOP naps only.
+
 ## 2026-09-27 — Metabase wiring (PLAN.md section F, partial)
 
 Done:
@@ -42,7 +69,7 @@ real row won the tie-break and the fixture silently vanished from the view. Pass
 the 1502 real rows are untouched.
 
 Still to do here: the data connection has to be added in the UI by hand (host `db`, db `mydb`,
-user `metabase_ro`), and all four dashboard tabs — which need `analytics.daily` from section D.
+user `metabase_ro`), and all four dashboard tabs. `analytics.daily` now exists (section D above).
 
 ## 2026-09-27 — WHOOP ingestion scaffold (PLAN.md section A)
 
