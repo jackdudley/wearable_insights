@@ -11,5 +11,21 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql
 
+  metabase:
+    image: metabase/metabase
+    container_name: metabase
+    depends_on: [db]
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_HOST: db            # container-to-container, so the broken host port forward doesn't matter
+      MB_DB_PORT: 5432
+      MB_DB_DBNAME: metabase    # its own database; the H2 default file loses your dashboards
+      MB_DB_USER: myuser        # ponytail: app db reuses myuser, one less secret. Split it when this leaves the laptop.
+      MB_DB_PASS: mypassword
+      JAVA_TOOL_OPTIONS: -Xmx1g   # JVM; it will take ~2 GB otherwise
+    ports:
+      - "127.0.0.1:3000:3000"   # localhost only - no auth until you finish setup
+    restart: unless-stopped
+
 volumes:
   postgres_data:

@@ -2,6 +2,48 @@
 
 Tracks what's actually built against PLAN.md. Newest first.
 
+## 2026-09-27 — Metabase wiring (PLAN.md section F, partial)
+
+Done:
+- `migrations/004_metabase_ro.sql` — `metabase_ro` login, `USAGE` + `SELECT` on `core` and
+  `analytics`, default privileges so later tables are covered. Applied. Verified from inside
+  the container: reads `core.whoop_day` (338 rows), gets `permission denied for schema raw`.
+  The `core.whoop_*` views still work because a view runs with its owner's rights.
+- `metabase` database created in `postgres-main` — its own app database, not the H2 default
+  file, so dashboards survive a container rebuild.
+- `docker_compose.yaml` — `metabase` service: app DB at `db:5432` (container-to-container, so
+  the broken host port forward is irrelevant), bound to `127.0.0.1:3000`, `-Xmx1g`.
+  App DB reuses `myuser` deliberately: one less secret on a laptop, split it when hosted.
+- `METABASE_RO_PASSWORD` generated into `.env`, applied with `ALTER ROLE`. Not in git;
+  migration 004 creates the login without a password and says where to get one.
+
+Metabase is up at `http://localhost:3000` — "Initialization COMPLETE", `/api/health` returns
+`{"status":"ok"}`. `db` resolves to 192.168.97.2 inside the container, so the compose network
+is fine and no IP hardcoding was needed there.
+
+**Root cause of the OrbStack mess: `network_proxy: auto`.** DNS inside the VM was dead for
+everything, not just `proxy.orb.internal` — `getent hosts google.com` failed from a container,
+which is why nothing could be pulled. Fix: `orbctl config set network_proxy none`, then
+`orbctl stop && orbctl start`. Valid values are `auto`/`none`/a URL; `false` is rejected with
+`invalid proxy URL`. `orb restart` takes a *machine* name and just prints help for the engine.
+WireGuard runs on this laptop and is the usual trigger for this class of fault — if pulls break
+again, check `orbctl config get network_proxy` before anything else.
+
+**Same proxy was breaking `localhost:5432`, not OrbStack's port forwarding.** It works now, so
+`DATABASE_URL` uses `localhost` again in `.env` and `.env.example`; a recreated container no
+longer changes the address the bot and sync depend on.
+
+**Still use `--no-recreate` on `up`.** The running container is `postgres:latest` (18.6) while
+the compose file says `postgres:18`.
+
+`tests/test_whoop_views.py` fixtures moved to 1999 dates. They were on 2026-09-20, which the
+backfill then filled with a real sleep; `core.whoop_day` is `DISTINCT ON (wake date)`, so the
+real row won the tie-break and the fixture silently vanished from the view. Passes again, and
+the 1502 real rows are untouched.
+
+Still to do here: the data connection has to be added in the UI by hand (host `db`, db `mydb`,
+user `metabase_ro`), and all four dashboard tabs — which need `analytics.daily` from section D.
+
 ## 2026-09-27 — WHOOP ingestion scaffold (PLAN.md section A)
 
 Done:
