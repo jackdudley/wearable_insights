@@ -2,6 +2,37 @@
 
 Tracks what's actually built against PLAN.md. Newest first.
 
+## 2026-09-27 — WHOOP ingestion scaffold (PLAN.md section A)
+
+Done:
+- `migrations/003_whoop.sql` — `raw.whoop_record`, `core.tz()`/`core.local_ts()`, views
+  `core.whoop_cycle / _sleep / _recovery / _workout / _day`. Verbatim from PLAN.md. Applied.
+- `app/whoop/sync.py` — OAuth bootstrap, refresh (`FOR UPDATE`, 5-min margin), paged fetch
+  of all four endpoints with 429 back-off, upsert guarded on `updated_at`, `ops.job_run`
+  row per run. CLI: `bootstrap` / `recent [days]` / `backfill YYYY-MM-DD`.
+  One module, not the plan's three files.
+- `tests/test_whoop_views.py` — WHOOP-shaped payloads through the real views: wake-date
+  anchoring across the -05:00 offset, naps excluded, calibrating recovery dropped,
+  stale re-fetch ignored. Passes.
+
+Live and backfilled. Bootstrap OAuth done (tokens in `ops.oauth_token`), `whoop_backfill`
+upserted 1502 rows in one `ok` run: 342 cycles, 338 recoveries, 347 sleeps, 475 workouts.
+`core.whoop_day` has 338 days, 2025-10-23 → 2026-09-27 — that's the strap's whole history,
+not a truncated pull.
+
+Redirect-URI gotchas during bootstrap: WHOOP rejects `http` unless the host ends in
+`localhost`, and rejects any URI not registered on the app verbatim. Registered
+`http://localhost:8080/callback`; nothing listens on it, the code just comes from the
+address bar.
+
+**In progress: scheduling.** Nothing automated yet — running `sync.py recent` by hand is
+fine until this leaves the laptop. Next is the two cron lines (`recent` every 30 min,
+`recent 14` at 03:30 for WHOOP's after-the-fact rescoring); `app/scheduler.py` and the 36 h
+staleness alert stay with section H.
+
+Spot-checked against the WHOOP app and the numbers match, so section A's "done when" is
+met apart from the three consecutive nightly syncs, which need the cron above.
+
 ## 2026-09-27 — Telegram journal bot (PLAN.md section C)
 
 Done:
