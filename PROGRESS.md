@@ -2,6 +2,55 @@
 
 Tracks what's actually built against PLAN.md. Newest first.
 
+## 2026-09-28 — Statistics layer (ANALYTICS_PLAN.md phases 0-3, SQL)
+
+Done:
+- `migrations/007_stats.sql` — `analytics.model_day`, `model_var` (materialized), `stat_summary`,
+  `stat_corr`, `stat_pcorr`, `stat_dose`, `stat_contrast`, `stat_top`. Applied.
+- `dashboards/f_stats.sql` — 13 cards, one per question, "Answers" tab.
+- `tests/test_stats.py` — every statistic recomputed in plain Python and compared: Pearson,
+  Spearman-on-average-ranks, the effective-n shrink, the Fisher interval, the partial-correlation
+  formula, bin membership, the Welch contrast. Passes. `test_daily.py` still passes.
+
+Not the Python/statsmodels engine ANALYTICS_PLAN.md specs. Six generic views over one long-format
+table answer every pairwise question at once, and Metabase reads them directly. Deliberately absent:
+splines (quintile bins instead), HAC standard errors (lag-1 design effect instead), block bootstrap
+(no CI on a plateau), multivariate control sets (one control at a time). The plan's §6-§8 stand for
+the work that genuinely needs them — G4's DFA-a1 above all.
+
+**Assumption A1 holds exactly**: `core.whoop_cycle.start_ts` equals that night's sleep onset to the
+minute on all 338 rows, so `day_strain` on row D lands *after* recovery D. Every exposure in
+`model_day` is therefore lagged to D-1. Row = wake date, the frame ANALYTICS_PLAN 5.4 asks for,
+which is the other way round from `analytics.daily` (day D's exposures beside D+1's outcomes).
+
+**`analytics.model_var` is materialized and nothing refreshes it yet.** Every stats view read
+`analytics.daily` two or three times, at ~3 s a rebuild, so a card took 10-22 s; as a 9968-row table
+it is 40-140 ms. `REFRESH MATERIALIZED VIEW analytics.model_var;` belongs on the same cron line as
+`sync.py recent`. Card 13 of `f_stats.sql` shows the staleness until then.
+
+Two fixes worth remembering:
+- `ntile(5)` splits a run of equal x values across two bins, so the labels overlapped ("1 - 2" next
+  to "2 - 4"). Now `width_bucket` on the quintile edges — uneven bins, honest boundaries.
+- Scaling effects by IQR silently zeroed every rare yes/no exposure: `late_session` fires on 16% of
+  days, IQR 0, so the largest actionable finding in the data reported as 0.00. `swing` falls back to
+  the 5-95 range when the IQR is 0.
+
+What the year of data says, all of it association and none of it randomised:
+- Yesterday's strain is the strongest signal on every outcome: recovery 75% after the easiest fifth
+  of days, 54% after the hardest (-14.6 points per IQR, CI -17.7 to -11.2, n = 333).
+- Sleep plateaus at about 7 h 15 m. Below it, recovery falls ~15 points; above it, nothing.
+- Bedtime is flat from 20:23 to 23:54 and 15 points lower after. About a third of that is the sleep
+  it costs (r -0.33 raw, -0.21 holding duration fixed), two thirds the timing.
+- Q4 has an answer: under 7 h, ragged bedtimes cost ~16 points; over 8 h they cost nothing.
+- A session ending within 3 h of bed: -11.9 recovery points (CI -17.8 to -5.8). Confounded with
+  bedtime, not yet with it held fixed.
+- One hard day costs one day. hrv_z -0.74 the next morning, back above average by day 2-3.
+- ACWR reads backwards (higher = better recovery) and is left on the dashboard as a warning: you
+  train when you already feel good.
+
+Blocked, unchanged: Q5/Q6 (workout type and time of day) need Garmin, Q8 needs pace/HR samples and
+RR intervals. L1-L4 need journal days -- 1 so far, gate is ~45.
+
 ## 2026-09-27 — Day model (PLAN.md section D)
 
 Done:
